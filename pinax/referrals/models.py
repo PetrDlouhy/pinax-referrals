@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from .conf import settings
 from .signals import user_linked_to_response
+from .utils import load_path_attr
 
 AUTH_USER_MODEL = getattr(settings, "AUTH_USER_MODEL", "auth.User")
 
@@ -92,7 +93,7 @@ class Referral(models.Model):
 
     @classmethod
     def referral_responses_for_request(cls, request):
-        if hasattr(request, 'user') and request.user.is_authenticated:
+        if request.user.is_authenticated:
             qs = ReferralResponse.objects.filter(user=request.user)
         else:
             qs = ReferralResponse.objects.filter(session_key=request.session.session_key)
@@ -121,18 +122,15 @@ class Referral(models.Model):
             else:
                 user = None
 
-        ip_address = request.META.get(
-            settings.PINAX_REFERRALS_IP_ADDRESS_META_FIELD,
-            ""
-        )
+        ip_address = load_path_attr(getattr(settings, "PINAX_REFERRALS_GET_CLIENT_IP", "pinax.referrals.utils.get_client_ip"))(request)
 
-        kwargs = dict(
-            referral=self,
-            session_key=request.session.session_key,
-            ip_address=ip_address,
-            action=action_string,
-            user=user
-        )
+        kwargs = {
+            "referral": self,
+            "session_key": request.session.session_key,
+            "ip_address": ip_address,
+            "action": action_string,
+            "user": user
+        }
         if target:
             kwargs.update({"target": target})
 

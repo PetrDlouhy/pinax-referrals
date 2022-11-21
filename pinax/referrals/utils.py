@@ -1,5 +1,6 @@
 import importlib
 
+from .conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 
@@ -33,3 +34,12 @@ def load_path_attr(path):
     except AttributeError:
         raise ImproperlyConfigured(f"Module '{module}' does not define a '{attr}'")
     return attr
+
+
+def get_client_ip(request):
+    x_forwarded_for = request.META.get(settings.PINAX_REFERRALS_IP_ADDRESS_META_FIELD, "")
+    if x_forwarded_for:
+        ip = x_forwarded_for.split(",")[0]
+    else:
+        ip = request.META.get("REMOTE_ADDR")
+    return ip
