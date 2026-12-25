@@ -102,7 +102,7 @@ def process_referral(request, code):
         referral.redirect_to,
     )
     response = HttpResponseRedirect(next_url)
-    if not referral.is_active():
+    if not referral.is_active() or not referral.link_enabled:
         return response
 
     session_key = ensure_session_key(request)
