@@ -477,7 +477,7 @@ You may need to do this if you use a custom user model and upgrade Django.
 
 ## Change Log
 
-### Unreleased
+### 4.6.0 (2026-12-28)
 
 * Added `Referral.link_enabled` (default `True`), with a migration. When it
   is `False`, the referral link only redirects: it records no response and
