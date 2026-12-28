@@ -1,5 +1,6 @@
 from inspect import getfullargspec
 
+import django
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sites.models import Site
@@ -11,6 +12,9 @@ from .conf import settings
 from .signals import user_linked_to_response
 
 AUTH_USER_MODEL = getattr(settings, "AUTH_USER_MODEL", "auth.User")
+
+# The database default covers rows inserted by code that predates the column.
+LINK_ENABLED_DB_DEFAULT = {"db_default": True} if django.VERSION >= (5, 0) else {}
 
 
 class Referral(models.Model):
@@ -25,6 +29,11 @@ class Referral(models.Model):
     label = models.CharField(max_length=100, blank=True)
     code = models.CharField(max_length=40, unique=True)
     expired_at = models.DateTimeField(null=True, blank=True)
+    link_enabled = models.BooleanField(
+        default=True,
+        help_text="When off, the referral URL only redirects and records nothing.",
+        **LINK_ENABLED_DB_DEFAULT,
+    )
     redirect_to = models.CharField(max_length=512)
     target_content_type = models.ForeignKey(ContentType, null=True, blank=True, on_delete=models.SET_NULL)
     target_object_id = models.PositiveIntegerField(null=True, blank=True)

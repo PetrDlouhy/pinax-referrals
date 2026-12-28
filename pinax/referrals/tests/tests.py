@@ -1,9 +1,12 @@
 import json
 from datetime import timedelta
+from unittest import skipUnless
 
+import django
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 
@@ -222,6 +225,63 @@ class ExpiredReferralTests(TestCase):
         self.expire(referral)
         self.assertIsNone(Referral.record_response(self.anonymous_request(), "SIGNED_UP"))
         self.assertFalse(referral.responses.filter(action="SIGNED_UP").exists())
+
+
+class LinkDisabledReferralTests(TestCase):
+
+    def disable_link(self, referral):
+        referral.link_enabled = False
+        referral.save()
+
+    def anonymous_request(self):
+        request = RequestFactory().get("/")
+        request.session = self.client.session
+        request.user = AnonymousUser()
+        return request
+
+    def test_new_referral_link_is_enabled(self):
+        self.assertIs(Referral.create(redirect_to="/landing/").link_enabled, True)
+
+    def test_disabled_link_redirects_without_recording(self):
+        referral = Referral.create(redirect_to="/landing/")
+        self.disable_link(referral)
+        response = self.client.get(referral.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/landing/")
+        self.assertFalse(referral.responses.exists())
+        self.assertNotIn("pinax-referral", response.cookies)
+
+    def test_disabled_link_redirects_logged_in_user_without_recording(self):
+        referral = Referral.create(redirect_to="/landing/")
+        self.disable_link(referral)
+        user = get_user_model().objects.create_user("janedoe", "jane@doe.com", "notsosecret")
+        self.client.force_login(user)
+        response = self.client.get(referral.url)
+        self.assertEqual(response["Location"], "/landing/")
+        self.assertFalse(referral.responses.exists())
+
+    def test_respond_still_records_on_disabled_link(self):
+        referral = Referral.create(redirect_to="/landing/")
+        self.disable_link(referral)
+        user = get_user_model().objects.create_user("janedoe", "jane@doe.com", "notsosecret")
+        referral.respond(self.anonymous_request(), "ASSIGNED", user=user)
+        self.assertEqual(referral.responses.get().user, user)
+
+    def test_record_response_still_follows_click_made_before_link_was_disabled(self):
+        referral = Referral.create(redirect_to="/landing/")
+        self.client.get(referral.url)
+        self.disable_link(referral)
+        self.assertEqual(Referral.record_response(self.anonymous_request(), "SIGNED_UP").referral, referral)
+
+    @skipUnless(django.VERSION >= (5, 0), "db_default needs Django 5.0")
+    def test_row_inserted_without_the_column_has_link_enabled(self):
+        """Code from before the migration still inserts rows during a deploy."""
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO referrals_referral (label, code, redirect_to, created_at) VALUES (%s, %s, %s, %s)",
+                ["", "old-code", "/landing/", timezone.now()],
+            )
+        self.assertIs(Referral.objects.get(code="old-code").link_enabled, True)
 
 
 class RobustnessTests(TestCase):

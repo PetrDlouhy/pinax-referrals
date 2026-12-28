@@ -191,6 +191,24 @@ referral.expired_at = timezone.now() + timedelta(days=30)
 referral.save()
 ```
 
+#### Referrals without a public link
+
+Set `link_enabled` to `False` for a referral that your code assigns, but
+whose URL must not grant it to whoever opens it (for example a discount you
+give only after a check). Following its link still redirects to its
+`redirect_to`, but records no response and sets no referral cookie.
+Everything else works as before: `Referral.respond`, `Referral.record_response`
+and responses created directly, including those recorded before the link was
+disabled. Unlike `expired_at`, it does not stop the referral from counting.
+
+```python
+referral.link_enabled = False
+referral.save()
+```
+
+On Django 5.0 and later the column also has a database default, so code
+from before the migration can still insert referrals while you deploy.
+
 #### `Referral.record_response`
 
 The classmethod `record_response` will attempt to see if the current user or
@@ -458,6 +476,16 @@ You may need to do this if you use a custom user model and upgrade Django.
 
 
 ## Change Log
+
+### Unreleased
+
+* Added `Referral.link_enabled` (default `True`), with a migration. When it
+  is `False`, the referral link only redirects: it records no response and
+  sets no referral cookie, while `Referral.respond` and
+  `Referral.record_response` still work. Shown in the admin list and
+  filters. On Django 5.0 and later the column has a database default
+  (`db_default`), so rows inserted by code that predates the migration
+  get `True`.
 
 ### 4.5.0 (2026-10-16)
 
